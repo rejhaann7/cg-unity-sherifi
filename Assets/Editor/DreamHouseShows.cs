@@ -27,15 +27,15 @@ public static partial class DreamHouseBuilder
         NeonHeart(g, new Vector3(33.5f, 2.4f, 24.45f), Vector3.forward, 1.0f);   // behind Riri when she starts
         // audience (only during the LA show): two rows of chairs on the east side, facing the catwalk
         var a = Group("Audience_LA", g);
-        AudienceRows(a, new[] { 36.0f, 36.95f }, 26.5f, 41.0f, -90f, 11);
+        AudienceRows(a, new[] { 37.3f, 38.25f }, 26.5f, 41.0f, -90f, 11);   // 2 m of free space between the catwalk and the first row
         // fairy lights over the deck, from pole to pole
         foreach (float z in new[] { 26f, 33.5f, 41f })
         {
-            NoCol(Cyl("LightPole", a, 38.3f, 0, z, 0.1f, 3.2f, "White"));
+            NoCol(Cyl("LightPole", a, 39.6f, 0, z, 0.1f, 3.2f, "White"));
             NoCol(Cyl("LightPole", a, 31.2f, 0, z, 0.1f, 3.2f, "White"));
             for (int i = 0; i <= 14; i++)
             {
-                float t = i / 14f; float x = Mathf.Lerp(31.2f, 38.3f, t), y = 3.15f - Mathf.Sin(t * Mathf.PI) * 0.6f;
+                float t = i / 14f; float x = Mathf.Lerp(31.2f, 39.6f, t), y = 3.15f - Mathf.Sin(t * Mathf.PI) * 0.6f;
                 NoCol(Prim(PrimitiveType.Sphere, "FairyBulb", a, new Vector3(x, y, z), Vector3.one * 0.09f, "Bulb"));
             }
         }

@@ -140,7 +140,7 @@ public static partial class DreamHouseBuilder
         PoolBridge(pg, 12.5f, 18.7f, 33.0f, 1.2f);
         Lounger(pg, new Vector3(13.0f, DeckY, 25.6f), "HotPink");   // v8 round 9: moved, the LA catwalk is on the east deck
         Lounger(pg, new Vector3(14.2f, DeckY, 25.6f), "White");
-        RoundTable(pg, new Vector3(29.0f, 0, 40.6f), "HotPink", true);
+        RoundTable(Group("HideInLAShow", pg), new Vector3(29.0f, 0, 40.6f), "HotPink", true);   // hidden during the LA show
     }
 
     // tiled walls of the basin, along the outline P. waterInside = true for the pool, false for the island.

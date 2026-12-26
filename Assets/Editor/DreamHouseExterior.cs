@@ -418,14 +418,25 @@ public static partial class DreamHouseBuilder
     // BACK YARD: terracotta terrace, pool with a pink slide, loungers and umbrellas
     // =====================================================================
 
+    // sun lounger: white frame on gold legs, a soft cushion in two parts (flat seat + tilted back),
+    // a round pillow at the top and a rolled towel at the foot. Long side along z, the head end at +z.
     static void Lounger(Transform p, Vector3 pos, string mat)
     {
         var lo = Local(p, "Lounger", pos, 0f);
-        RBox("LoungerBase", lo, -0.4f, 0.2f, -1.0f, 0.4f, 0.35f, 0.6f, 0.05f, mat);
-        var back = MeshObj("LoungerBack", lo, RoundedBoxMesh(new Vector3(0.8f, 0.12f, 0.9f), 0.05f), mat, 1, new Vector3(0, 0.55f, 0.9f), Vector3.one, Quaternion.Euler(-40f, 0, 0));
-        RBox("Towel", lo, -0.32f, 0.35f, -0.9f, 0.32f, 0.38f, 0.5f, 0.01f, "White", false);
-        foreach (var lx in new[] { -0.33f, 0.33f }) foreach (var lz in new[] { -0.9f, 0.5f })
-            NoCol(Cyl("Leg", lo, lx, 0, lz, 0.05f, 0.2f, "Gold"));
+        string frame = mat == "White" ? "SoftPink" : "White";
+        foreach (var lx in new[] { -0.33f, 0.33f }) foreach (var lz in new[] { -0.92f, 0.38f })
+            NoCol(Cyl("Leg", lo, lx, 0f, lz, 0.045f, 0.24f, "Gold"));
+        RBox("LoungerFrame", lo, -0.38f, 0.22f, -1.0f, 0.38f, 0.29f, 0.45f, 0.03f, frame);
+        RBox("SeatCushion", lo, -0.34f, 0.29f, -0.97f, 0.34f, 0.39f, 0.43f, 0.05f, mat, false);
+        // back rest: hinged at the end of the seat, tilted 35 degrees up
+        Quaternion tilt = Quaternion.Euler(-35f, 0f, 0f);
+        Vector3 hinge = new Vector3(0f, 0.3f, 0.43f), along = tilt * Vector3.forward, up = tilt * Vector3.up;
+        MeshObj("BackFrame", lo, RoundedBoxMesh(new Vector3(0.76f, 0.07f, 0.8f), 0.03f), frame, 1, hinge + along * 0.4f, Vector3.one, tilt);
+        MeshObj("BackCushion", lo, RoundedBoxMesh(new Vector3(0.68f, 0.1f, 0.74f), 0.045f), mat, 0, hinge + along * 0.39f + up * 0.08f, Vector3.one, tilt);
+        MeshObj("Pillow", lo, RoundedBoxMesh(new Vector3(0.5f, 0.09f, 0.2f), 0.045f), "White", 0, hinge + along * 0.66f + up * 0.17f, Vector3.one, tilt);
+        // rolled towel across the foot end
+        var towel = NoCol(Cyl("TowelRoll", lo, 0f, 0f, 0f, 0.12f, 0.6f, mat == "HotPink" ? "White" : "HotPink")).transform;
+        towel.localPosition = new Vector3(0f, 0.45f, -0.8f); towel.localRotation = Quaternion.Euler(0f, 0f, 90f);
     }
 
     static void Umbrella(Transform p, Vector3 pos)
@@ -853,8 +864,10 @@ public static partial class DreamHouseBuilder
 
         // ----- wooden deck with loungers on the right, loungers and umbrellas along the back of the pool
         Box("Deck", g, 31.3f, -0.1f, 39.2f, 39.8f, 0.03f, 45.0f, "Wood");
-        for (int i = 0; i < 4; i++) Lounger(g, new Vector3(32.4f + i * 2.1f, 0.03f, 42.0f), i % 2 == 0 ? "HotPink" : "White");
-        Umbrella(g, new Vector3(35.6f, 0.03f, 43.8f));
+        // furniture next to the LA catwalk: hidden by FashionGame during the LA show (group name "HideInLAShow")
+        var deckF = Group("HideInLAShow", g);
+        for (int i = 0; i < 4; i++) Lounger(deckF, new Vector3(32.4f + i * 2.1f, 0.03f, 42.0f), i % 2 == 0 ? "HotPink" : "White");
+        Umbrella(deckF, new Vector3(35.6f, 0.03f, 43.8f));
         for (int i = 0; i < 6; i++)
         {
             float x = 15.5f + i * 2.4f;
@@ -864,7 +877,7 @@ public static partial class DreamHouseBuilder
 
         // ----- left side: round tables with pink chairs, a fire pit with pink sofas, outdoor dining table
         RoundTable(g, new Vector3(6.5f, 0, 33.5f), "HotPink", true);
-        RoundTable(g, new Vector3(36.5f, 0, 29.0f), "HotPink", true);
+        RoundTable(deckF, new Vector3(38.6f, 0, 28.4f), "HotPink", true);   // moved to the side: more room to walk
         Vector3 fp = new Vector3(5.2f, 0, 40.8f);
         Lathe("FirePit", g, "FirePit", new[] { new Vector2(0, 0), new Vector2(0.9f, 0), new Vector2(0.9f, 0.4f), new Vector2(0.7f, 0.4f), new Vector2(0.7f, 0.15f), new Vector2(0, 0.15f) }, fp, Vector3.one, "Stone", true, 24);
         NoCol(Lathe("FirePitCoals", g, "UnitDisc", new[] { new Vector2(0, 0), new Vector2(1f, 0), new Vector2(1f, 1f), new Vector2(0, 1f) }, fp + Vector3.up * 0.15f, new Vector3(0.7f, 0.05f, 0.7f), "Dark", false, 24));
@@ -878,7 +891,7 @@ public static partial class DreamHouseBuilder
         Sofa(g, fp + new Vector3(-2.0f, 0, 0), 90f, 2.0f, "White", "SoftPink");
         Table(g, 2.4f, 27.4f, 6.6f, 28.8f, 0.76f, "White", "Gold");
         for (int i = 0; i < 4; i++) { Chair(g, new Vector3(2.9f + i * 1.1f, 0, 26.8f), 0f, "HotPink"); Chair(g, new Vector3(2.9f + i * 1.1f, 0, 29.4f), 180f, "HotPink"); }
-        Plant(g, new Vector3(8.8f, 0, 26.5f), 1.3f); Plant(g, new Vector3(37.2f, 0, 26.5f), 1.3f);
+        Plant(g, new Vector3(8.8f, 0, 26.5f), 1.3f); Plant(g, new Vector3(39.6f, 0, 25.6f), 1.3f);
         Plant(g, new Vector3(11.2f, 0, 26.6f), 1.0f); Plant(g, new Vector3(20.8f, 0, 26.6f), 1.0f);
         FlowerBed(g, -0.5f, 39.5f, 45.2f, 46.2f);
         var palms = Group("PoolPalms", g);
