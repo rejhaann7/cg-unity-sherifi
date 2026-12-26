@@ -1,7 +1,7 @@
 # Riri's Dream House
 
 **Computer Graphics (Unity course project) · IBU · Fall semester 2026/2027 · Lecturer: Asst. Amra Abazi**
-**Author:** Rejhan Sherifi (solo project) · Student ID: _add here_
+**Author:** Rejhan Sherifi (solo project) · Student ID: 1008100
 
 | Link | |
 |---|---|
