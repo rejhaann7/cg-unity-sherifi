@@ -17,7 +17,16 @@ Riri's Dream House is a luxury pink dream house in Malibu, with the ocean on one
 
 ## Screenshots
 
-_Screenshots and a GIF are in `Docs/` (to be added)._
+![Riri walking the LA runway](Docs/screenshots/catwalk.gif)
+
+| | |
+|---|---|
+| ![Start menu](Docs/screenshots/01_menu.jpg) | ![Pick the show](Docs/screenshots/02_pick_show.jpg) |
+| ![Red carpet with the glitter shader](Docs/screenshots/03_red_carpet_glitter.jpg) | ![Riri's wardrobe](Docs/screenshots/04_wardrobe.jpg) |
+| ![The closet](Docs/screenshots/05_closet.jpg) | ![Photo pose (key 5)](Docs/screenshots/06_photo_pose.jpg) |
+| ![LA Pool Party show at sunset](Docs/screenshots/07_la_runway.jpg) | ![Winning: Riri on the cover](Docs/screenshots/08_win_cover.jpg) |
+
+Presentation slides: [`Docs/Riris_Dream_House_Presentation.pptx`](Docs/Riris_Dream_House_Presentation.pptx) ([PDF](Docs/Riris_Dream_House_Presentation.pdf))
 
 ## Controls
 
