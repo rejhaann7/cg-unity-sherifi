@@ -106,6 +106,10 @@ public static partial class DreamHouseBuilder
             if (pc != null) pc.GetUniversalAdditionalCameraData().renderPostProcessing = true;
         }
         SetupGame(false);   // v8 round 8: Riri, the start menu and the fashion show
+        BuildRequirements();   // course requirements added in December 2026 (DreamHouseRequirements.cs)
+        BuildSurroundings();   // Malibu: ocean on one side, mountains on the other (DreamHouseSurroundings.cs)
+        BuildShaders();        // our own HLSL shaders on the pool water, catwalks and red carpet (DreamHouseShaders.cs)
+        BuildBlenderModels();  // the models made in Blender (DreamHouseBlender.cs)
         if (!AssetDatabase.IsValidFolder("Assets/Scenes")) AssetDatabase.CreateFolder("Assets", "Scenes");
         var scene = EditorSceneManager.GetActiveScene();
         EditorSceneManager.MarkSceneDirty(scene);
@@ -781,6 +785,10 @@ public static partial class DreamHouseBuilder
         doll.faceTex = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Textures/RiriFace.png");
         doll.faceSadTex = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Textures/RiriFaceSad.png");
         var ctrl = p.GetComponent<RiriController>(); if (ctrl == null) ctrl = p.AddComponent<RiriController>();
+        // Animator with Riri's state machine (clips + controller made by DreamHouseRiriAnimator.cs)
+        var an = p.GetComponent<Animator>(); if (an == null) an = p.AddComponent<Animator>();
+        an.runtimeAnimatorController = MakeRiriAnimator(); an.applyRootMotion = false; an.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+        EditorUtility.SetDirty(an);
         var camT = p.transform.Find("PlayerCamera");
         if (camT != null) ctrl.cam = camT;
         var go = GameObject.Find("FashionGame"); if (go == null) go = new GameObject("FashionGame");
