@@ -5,9 +5,9 @@
 
 | Link | |
 |---|---|
-| Live WebGL version | _not published yet_ |
-| Demo video (2–3 min) | _not published yet_ |
-| Release v1.0 | _not published yet_ |
+| Live WebGL version | https://rejhaann7.github.io/cg-unity-sherifi/ |
+| Demo video (2–3 min) | _coming soon_ |
+| Release v1.0 (Windows build) | https://github.com/rejhaann7/cg-unity-sherifi/releases/tag/v1.0 |
 
 > **Note for the lecturer:** the project was submitted on 25 Dec 2026 (commit of 14 Dec). After the deadline I added the custom shaders, the Blender model, the skybox, the Animator character, the particles, physics, ray-cast picking, probes and this README. All of those commits have their real dates in the history.
 
@@ -117,7 +117,7 @@ Presentation slides: [`Docs/Riris_Dream_House_Presentation.pptx`](Docs/Riris_Dre
 3. Open `Assets/Scenes/DreamHouse.unity`.
 4. Menu **Riri → Build Dream House**. This generates all meshes and materials (`Assets/Models`, `Assets/Materials` are not stored in the repo because they are generated).
 5. Optional: **Riri → Bake Light Probes**.
-6. Press **Play**. To build: File → Build Profiles → Windows or WebGL → Build.
+6. Press **Play**. To build: menu **Riri → Build Windows** / **Riri → Build WebGL** (script `Assets/Editor/DreamHouseBuildPlayer.cs`), then **Riri → Zip Windows Build** for the release zip.
 
 Folders:
 - `Assets/Editor/` – the `DreamHouseBuilder` partial class that builds the scene (Rooms, Layout, Exterior, Decor, Pool, Shows, Requirements, Surroundings, Shaders, Blender, RiriAnimator)

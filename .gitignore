@@ -21,3 +21,6 @@ Assets/Models.meta
 Assets/Materials/
 Assets/Materials.meta
 Assets/Editor/*.bak
+
+# Screenshot helper output (F12 / F11 in Play mode)
+Screenshots/
