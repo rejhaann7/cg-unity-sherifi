@@ -56,8 +56,9 @@ public class RiriDoll : MonoBehaviour
 
     // ----- body parts (pivots) -----
     public Transform Model { get { return model; } }
-    Transform model, hips, chest, head, shL, shR, elL, elR, hipL, hipR, knL, knR, outfitRoot;
-    Renderer elbowL, elbowR, torsoLow, upperArmL, upperArmR, foreArmL, foreArmR, handL, handR, shoeL, shoeR;
+    Transform model, hips, chest, head, shL, shR, elL, elR, hipL, hipR, knL, knR, outfitRoot, outfitTop;
+    Renderer torsoLow, shoeL, shoeR;
+    SkinnedMeshRenderer body;   // the whole skin (torso, neck, arms, hands, legs) is ONE smooth skinned mesh
     Material skinMat, hairMat, faceMat;
     float still;
     float phase, idleT;
@@ -65,7 +66,24 @@ public class RiriDoll : MonoBehaviour
     static readonly Color Skin = new Color(0.99f, 0.77f, 0.63f);   // same colour as the face texture
     static readonly Color Blonde = new Color(0.99f, 0.86f, 0.50f);
 
-    void Awake() { Build(); SetOutfit(Casual); }
+    // Animator (Assets/Animations/Riri.controller): plays the keyframe clips on the joints built below.
+    // If there is no Animator, the old animation written in code (further down) is used instead.
+    Animator anim;
+    bool UseAnimator { get { return anim != null && anim.runtimeAnimatorController != null && anim.enabled; } }
+
+    void Awake()
+    {
+        Build(); SetOutfit(Casual);
+        anim = GetComponent<Animator>();
+        if (anim != null) { anim.cullingMode = AnimatorCullingMode.AlwaysAnimate; anim.applyRootMotion = false; anim.Rebind(); }   // bind the clips to the joints we just made
+    }
+
+    // doll moves (keys 1-6): Dance, Wave, Kiss, Twirl, PhotoPose, Sit - states of the Animator
+    public static readonly string[] Moves = { "Dance", "Wave", "Kiss", "Twirl", "PhotoPose", "Sit" };
+    public void PlayMove(int i)
+    {
+        if (UseAnimator && i >= 0 && i < Moves.Length) anim.CrossFadeInFixedTime(Moves[i], 0.25f);
+    }
 
     // ================= materials and meshes =================
     static Shader lit;
@@ -140,7 +158,7 @@ public class RiriDoll : MonoBehaviour
         m.RecalculateBounds();
         return m;
     }
-    static Mesh sphereLow, sphereHi;
+    static Mesh sphereLow, sphereMid, sphereHi;
 
     Renderer Part(string name, Transform parent, Mesh mesh, Material mat, Vector3 pos, Vector3 scale, Vector3 euler = default)
     {
@@ -174,7 +192,7 @@ public class RiriDoll : MonoBehaviour
     // ================= build the doll =================
     void Build()
     {
-        if (sphereLow == null) { sphereLow = Sphere(10, 7); sphereHi = Sphere(40, 28); }
+        if (sphereLow == null) { sphereLow = Sphere(10, 7); sphereMid = Sphere(22, 14); sphereHi = Sphere(40, 28); }
         skinMat = Mat(Skin, 0.42f);
         skinMat.EnableKeyword("_EMISSION"); skinMat.SetColor("_EmissionColor", Skin * 0.14f);
         hairMat = Mat(Blonde, 0.55f);
@@ -191,11 +209,7 @@ public class RiriDoll : MonoBehaviour
         // torso: lower part (clothes) and upper chest/shoulders (skin for strapless tops)
         var torsoProf = new[] { new Vector2(0, -0.06f), new Vector2(0.1f, -0.05f), new Vector2(0.132f, 0.0f), new Vector2(0.125f, 0.08f), new Vector2(0.092f, 0.2f),
                                 new Vector2(0.1f, 0.26f), new Vector2(0.118f, 0.32f), new Vector2(0.12f, 0.37f) };
-        var chestProf = new[] { new Vector2(0.12f, 0.37f), new Vector2(0.13f, 0.41f), new Vector2(0.148f, 0.44f), new Vector2(0.118f, 0.475f), new Vector2(0.055f, 0.495f), new Vector2(0, 0.5f) };
-        torsoLow = Part("Torso", hips, Lathe(torsoProf, 28, 1f, 0.7f), skinMat, Vector3.zero, Vector3.one);
         chest = Pivot("Chest", hips, Vector3.zero);
-        Part("Chest", chest, Lathe(chestProf, 28, 1f, 0.66f), skinMat, Vector3.zero, Vector3.one);
-        Part("Neck", chest, Lathe(new[] { new Vector2(0, 0.46f), new Vector2(0.04f, 0.46f), new Vector2(0.034f, 0.6f), new Vector2(0, 0.62f) }, 16), skinMat, Vector3.zero, Vector3.one);
         // head: big doll head with the painted face
         head = Pivot("Head", chest, new Vector3(0, 0.565f, 0.012f));
         Part("Face", head, sphereHi, faceMat, new Vector3(0, 0.105f, 0), new Vector3(0.106f, 0.118f, 0.108f));
@@ -203,30 +217,273 @@ public class RiriDoll : MonoBehaviour
             Part("Ear", head, sphereLow, skinMat, new Vector3(s * 0.1f, 0.1f, -0.005f), new Vector3(0.018f, 0.03f, 0.022f));
         BuildHair();
         // arms
-        shL = Pivot("ShoulderL", chest, new Vector3(-0.155f, 0.445f, -0.005f));
-        shR = Pivot("ShoulderR", chest, new Vector3(0.155f, 0.445f, -0.005f));
-        var upper = Limb(0.27f, 0.04f, 0.035f, 0.028f); var fore = Limb(0.24f, 0.029f, 0.027f, 0.02f);
-        upperArmL = Part("UpperArm", shL, upper, skinMat, Vector3.zero, Vector3.one);
-        upperArmR = Part("UpperArm", shR, upper, skinMat, Vector3.zero, Vector3.one);
-        Part("Shoulder", shL, sphereLow, skinMat, Vector3.zero, Vector3.one * 0.044f);
-        Part("Shoulder", shR, sphereLow, skinMat, Vector3.zero, Vector3.one * 0.044f);
+        shL = Pivot("ShoulderL", chest, new Vector3(-0.142f, 0.438f, -0.005f));
+        shR = Pivot("ShoulderR", chest, new Vector3(0.142f, 0.438f, -0.005f));
         elL = Pivot("ElbowL", shL, new Vector3(0, -0.27f, 0)); elR = Pivot("ElbowR", shR, new Vector3(0, -0.27f, 0));
-        foreArmL = Part("ForeArm", elL, fore, skinMat, Vector3.zero, Vector3.one);
-        foreArmR = Part("ForeArm", elR, fore, skinMat, Vector3.zero, Vector3.one);
-        elbowL = Part("Elbow", elL, sphereLow, skinMat, Vector3.zero, Vector3.one * 0.03f);
-        elbowR = Part("Elbow", elR, sphereLow, skinMat, Vector3.zero, Vector3.one * 0.03f);
-        handL = Part("Hand", elL, sphereLow, skinMat, new Vector3(0, -0.28f, 0.005f), new Vector3(0.024f, 0.065f, 0.038f));
-        handR = Part("Hand", elR, sphereLow, skinMat, new Vector3(0, -0.28f, 0.005f), new Vector3(0.024f, 0.065f, 0.038f));
         // legs (long, like a fashion doll)
-        hipL = Pivot("HipL", hips, new Vector3(-0.072f, 0.0f, 0)); hipR = Pivot("HipR", hips, new Vector3(0.072f, 0.0f, 0));
-        var thigh = Limb(0.43f, 0.068f, 0.058f, 0.043f); var calf = Limb(0.42f, 0.043f, 0.045f, 0.021f);
-        Part("Thigh", hipL, thigh, skinMat, Vector3.zero, Vector3.one); Part("Thigh", hipR, thigh, skinMat, Vector3.zero, Vector3.one);
+        hipL = Pivot("HipL", hips, new Vector3(-0.068f, 0.0f, 0)); hipR = Pivot("HipR", hips, new Vector3(0.068f, 0.0f, 0));
         knL = Pivot("KneeL", hipL, new Vector3(0, -0.43f, 0)); knR = Pivot("KneeR", hipR, new Vector3(0, -0.43f, 0));
-        Part("Calf", knL, calf, skinMat, Vector3.zero, Vector3.one); Part("Calf", knR, calf, skinMat, Vector3.zero, Vector3.one);
-        foreach (var kn in new[] { knL, knR }) Part("Knee", kn, sphereLow, skinMat, new Vector3(0, 0.005f, 0.004f), new Vector3(0.043f, 0.05f, 0.045f));
-        foreach (var hp in new[] { hipL, hipR }) Part("HipJoint", hp, sphereLow, skinMat, Vector3.zero, new Vector3(0.068f, 0.075f, 0.07f));
         shoeL = Shoe(knL); shoeR = Shoe(knR);
+        BuildBody();
         outfitRoot = Pivot("Outfit", hips, Vector3.zero);
+        outfitTop = Pivot("OutfitTop", chest, Vector3.zero);   // tops follow the chest bone (it turns a little when she walks or poses)
+    }
+
+    // =====================================================================
+    // THE BODY: one seamless skinned mesh (no gaps at the shoulders, hips, elbows or knees)
+    //  1) The body is described as a signed distance field (SDF): a function that gives, for any point,
+    //     how far it is from the skin (negative = inside). Torso, neck, arms, hands and legs are simple
+    //     shapes (tapered capsules, an elliptic torso) joined with a SMOOTH UNION, so they melt into
+    //     each other like one piece of plastic (like the doll on the magazine covers).
+    //  2) The surface where the SDF is 0 is turned into triangles on a voxel grid (surface nets,
+    //     a simpler relative of marching cubes). Normals come from the SDF gradient -> smooth shading.
+    //  3) Skinning: every vertex gets weights for the 4 nearest bones (hips, chest, head, shoulders,
+    //     elbows, hips, knees), so when the Animator turns a bone the skin bends smoothly around the joint.
+    //  The mesh is made in an "A-pose" (arms and legs a little apart) so the limbs do not melt into the body.
+    // =====================================================================
+    struct Seg { public Vector3 a, b; public float ra, rb; public int bone; }
+
+    static float SMin(float a, float b, float k)   // smooth minimum = smooth union of two shapes
+    {
+        float h = Mathf.Clamp01(0.5f + 0.5f * (b - a) / k);
+        return Mathf.Lerp(b, a, h) - k * h * (1f - h);
+    }
+    static float SegDist(Vector3 p, Seg s, out float t)   // distance to a tapered capsule
+    {
+        Vector3 ba = s.b - s.a;
+        t = Mathf.Clamp01(Vector3.Dot(p - s.a, ba) / Vector3.Dot(ba, ba));
+        return (p - (s.a + ba * t)).magnitude - Mathf.Lerp(s.ra, s.rb, t);
+    }
+
+    // torso radius at height y above the hips joint (the cross-section is an ellipse, wider than deep)
+    static readonly Vector2[] TorsoR = { new Vector2(-0.09f, 0.06f), new Vector2(-0.05f, 0.112f), new Vector2(0.02f, 0.126f), new Vector2(0.1f, 0.118f),
+        new Vector2(0.2f, 0.09f), new Vector2(0.26f, 0.098f), new Vector2(0.32f, 0.113f), new Vector2(0.37f, 0.118f), new Vector2(0.42f, 0.12f),
+        new Vector2(0.45f, 0.112f), new Vector2(0.47f, 0.096f), new Vector2(0.49f, 0.07f), new Vector2(0.505f, 0.045f), new Vector2(0.515f, 0.03f) };
+    const float TorsoSX = 1.1f, TorsoSZ = 0.66f;
+    static float TorsoRadius(float y)
+    {
+        if (y <= TorsoR[0].x) return TorsoR[0].y;
+        for (int i = 0; i + 1 < TorsoR.Length; i++)
+            if (y <= TorsoR[i + 1].x) return Mathf.Lerp(TorsoR[i].y, TorsoR[i + 1].y, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(TorsoR[i].x, TorsoR[i + 1].x, y)));
+        return TorsoR[TorsoR.Length - 1].y;
+    }
+    float TorsoSDF(Vector3 q)   // q = point relative to the hips joint
+    {
+        float y0 = TorsoR[0].x, y1 = TorsoR[TorsoR.Length - 1].x;
+        float e = Mathf.Sqrt(q.x * q.x / (TorsoSX * TorsoSX) + q.z * q.z / (TorsoSZ * TorsoSZ));
+        float dr = (e - TorsoRadius(Mathf.Clamp(q.y, y0, y1))) * 0.75f;
+        float dy = Mathf.Max(y0 - q.y, q.y - y1, 0f);
+        return dy > 0f ? Mathf.Sqrt(Mathf.Max(dr, 0f) * Mathf.Max(dr, 0f) + dy * dy) : dr;
+    }
+
+    Vector3 hipsRest; Seg[] segs;
+    float BodySDF(Vector3 p)
+    {
+        float d = TorsoSDF(p - hipsRest), t;
+        for (int i = 0; i < segs.Length; i++)
+        {
+            float k = segs[i].bone == 2 ? 0.03f : segs[i].bone == 3 || segs[i].bone == 5 ? 0.035f : segs[i].bone >= 7 ? 0.03f : 0.012f;   // neck, upper arms and legs melt into the torso
+            d = SMin(d, SegDist(p, segs[i], out t), k);
+        }
+        return d;
+    }
+
+    void BuildBody()
+    {
+        // ---- 1. put the skeleton in the A-pose (arms 45 degrees out, legs 8 degrees apart) ----
+        Transform[] limbs = { shL, shR, hipL, hipR };
+        float[] angle = { 45f, 45f, 8f, 8f };
+        Transform[] child = { elL, elR, knL, knR };
+        for (int i = 0; i < 4; i++)
+        {
+            // pick the sign that moves the limb AWAY from the middle of the body
+            limbs[i].localRotation = Quaternion.Euler(0, 0, angle[i]);
+            float side = Mathf.Sign(model.InverseTransformPoint(limbs[i].position).x);
+            if (model.InverseTransformPoint(child[i].position).x * side < model.InverseTransformPoint(limbs[i].position).x * side)
+                limbs[i].localRotation = Quaternion.Euler(0, 0, -angle[i]);
+        }
+        System.Func<Transform, Vector3> M = tr => model.InverseTransformPoint(tr.position);
+        System.Func<Transform, float, Vector3> Down = (tr, len) => model.InverseTransformPoint(tr.position + tr.rotation * Vector3.down * len);
+        hipsRest = M(hips);
+        // bones: 0 hips, 1 chest, 2 head, 3 shoulderL, 4 elbowL, 5 shoulderR, 6 elbowR, 7 hipL, 8 kneeL, 9 hipR, 10 kneeR
+        Transform[] bones = { hips, chest, head, shL, elL, shR, elR, hipL, knL, hipR, knR };
+        var list = new List<Seg>
+        {
+            new Seg { a = hipsRest + new Vector3(0, 0.45f, 0.004f), b = hipsRest + new Vector3(0, 0.61f, 0.012f), ra = 0.04f, rb = 0.033f, bone = 2 },   // neck
+        };
+        foreach (var arm in new[] { (shL, elL, 3), (shR, elR, 5) })
+        {
+            Vector3 s = M(arm.Item1), e = M(arm.Item2), w = Down(arm.Item2, 0.235f), h = Down(arm.Item2, 0.33f);
+            list.Add(new Seg { a = s + (s - e).normalized * 0.005f, b = e, ra = 0.047f, rb = 0.032f, bone = arm.Item3 });   // upper arm
+            list.Add(new Seg { a = e, b = w, ra = 0.033f, rb = 0.021f, bone = arm.Item3 + 1 });                            // forearm
+            list.Add(new Seg { a = w, b = h, ra = 0.022f, rb = 0.02f, bone = arm.Item3 + 1 });                             // hand
+        }
+        foreach (var leg in new[] { (hipL, knL, 7), (hipR, knR, 9) })
+        {
+            Vector3 hp = M(leg.Item1), kn = M(leg.Item2), calf = Down(leg.Item2, 0.13f), ankle = Down(leg.Item2, 0.42f);
+            list.Add(new Seg { a = hp + Vector3.up * 0.02f, b = kn, ra = 0.078f, rb = 0.05f, bone = leg.Item3 });           // thigh
+            list.Add(new Seg { a = kn, b = calf, ra = 0.05f, rb = 0.057f, bone = leg.Item3 + 1 });                         // knee -> calf
+            list.Add(new Seg { a = calf, b = ankle, ra = 0.057f, rb = 0.023f, bone = leg.Item3 + 1 });                     // calf -> ankle
+        }
+        segs = list.ToArray();
+
+        // ---- 2. sample the SDF on a grid and build the surface (surface nets) ----
+        const float cell = 0.009f;
+        Vector3 lo = new Vector3(float.MaxValue, float.MaxValue, float.MaxValue), hi = -lo;
+        foreach (var s in segs) { lo = Vector3.Min(lo, Vector3.Min(s.a, s.b)); hi = Vector3.Max(hi, Vector3.Max(s.a, s.b)); }
+        lo = Vector3.Min(lo, hipsRest + new Vector3(-0.15f, -0.1f, -0.1f)); hi = Vector3.Max(hi, hipsRest + new Vector3(0.15f, 0.6f, 0.1f));
+        lo -= Vector3.one * 0.1f; hi += Vector3.one * 0.1f;
+        int nx = Mathf.CeilToInt((hi.x - lo.x) / cell) + 1, ny = Mathf.CeilToInt((hi.y - lo.y) / cell) + 1, nz = Mathf.CeilToInt((hi.z - lo.z) / cell) + 1;
+        var f = new float[nx * ny * nz];
+        System.Func<int, int, int, int> I = (x, y, z) => (z * ny + y) * nx + x;
+        for (int z = 0; z < nz; z++) for (int y = 0; y < ny; y++) for (int x = 0; x < nx; x++)
+                    f[I(x, y, z)] = BodySDF(lo + new Vector3(x, y, z) * cell);
+
+        var verts = new List<Vector3>();
+        var cellVert = new int[nx * ny * nz];
+        for (int i = 0; i < cellVert.Length; i++) cellVert[i] = -1;
+        int[,] corners = { { 0, 0, 0 }, { 1, 0, 0 }, { 0, 1, 0 }, { 1, 1, 0 }, { 0, 0, 1 }, { 1, 0, 1 }, { 0, 1, 1 }, { 1, 1, 1 } };
+        int[,] edges = { { 0, 1 }, { 2, 3 }, { 4, 5 }, { 6, 7 }, { 0, 2 }, { 1, 3 }, { 4, 6 }, { 5, 7 }, { 0, 4 }, { 1, 5 }, { 2, 6 }, { 3, 7 } };
+        var cv = new float[8];
+        for (int z = 0; z < nz - 1; z++) for (int y = 0; y < ny - 1; y++) for (int x = 0; x < nx - 1; x++)
+                {
+                    int inside = 0;
+                    for (int c = 0; c < 8; c++) { cv[c] = f[I(x + corners[c, 0], y + corners[c, 1], z + corners[c, 2])]; if (cv[c] < 0) inside++; }
+                    if (inside == 0 || inside == 8) continue;
+                    // the vertex of this cell = average of the points where the surface crosses the cell's edges
+                    Vector3 sum = Vector3.zero; int n = 0;
+                    for (int e = 0; e < 12; e++)
+                    {
+                        int c0 = edges[e, 0], c1 = edges[e, 1];
+                        if ((cv[c0] < 0) == (cv[c1] < 0)) continue;
+                        float tt = cv[c0] / (cv[c0] - cv[c1]);
+                        sum += Vector3.Lerp(new Vector3(corners[c0, 0], corners[c0, 1], corners[c0, 2]), new Vector3(corners[c1, 0], corners[c1, 1], corners[c1, 2]), tt); n++;
+                    }
+                    cellVert[I(x, y, z)] = verts.Count;
+                    verts.Add(lo + (new Vector3(x, y, z) + sum / n) * cell);
+                }
+        // one quad for every grid edge that crosses the surface, made from the 4 cells around that edge
+        var tris = new List<int>();
+        System.Action<int, int, int, int> Quad = (a, b, c, dd) =>
+        {
+            if (a < 0 || b < 0 || c < 0 || dd < 0) return;
+            AddTri(verts, tris, a, b, c); AddTri(verts, tris, a, c, dd);
+        };
+        for (int z = 1; z < nz - 1; z++) for (int y = 1; y < ny - 1; y++) for (int x = 1; x < nx - 1; x++)
+                {
+                    bool s0 = f[I(x, y, z)] < 0;
+                    if (s0 != (f[I(x + 1, y, z)] < 0)) Quad(cellVert[I(x, y - 1, z - 1)], cellVert[I(x, y, z - 1)], cellVert[I(x, y, z)], cellVert[I(x, y - 1, z)]);
+                    if (s0 != (f[I(x, y + 1, z)] < 0)) Quad(cellVert[I(x - 1, y, z - 1)], cellVert[I(x, y, z - 1)], cellVert[I(x, y, z)], cellVert[I(x - 1, y, z)]);
+                    if (s0 != (f[I(x, y, z + 1)] < 0)) Quad(cellVert[I(x - 1, y - 1, z)], cellVert[I(x, y - 1, z)], cellVert[I(x, y, z)], cellVert[I(x - 1, y, z)]);
+                }
+
+        // ---- 3. normals (SDF gradient), bone weights and parts (submeshes) ----
+        var normals = new Vector3[verts.Count];
+        var weights = new BoneWeight[verts.Count];
+        var part = new int[verts.Count];   // 0 skin, 1 upper arm, 2 forearm, 3 hand
+        const float eps = 0.002f;
+        for (int i = 0; i < verts.Count; i++)
+        {
+            Vector3 p = verts[i];
+            normals[i] = new Vector3(BodySDF(p + Vector3.right * eps) - BodySDF(p - Vector3.right * eps),
+                                     BodySDF(p + Vector3.up * eps) - BodySDF(p - Vector3.up * eps),
+                                     BodySDF(p + Vector3.forward * eps) - BodySDF(p - Vector3.forward * eps)).normalized;
+            weights[i] = Weights(p, out part[i]);
+        }
+        var sub = new List<int>[4]; for (int i = 0; i < 4; i++) sub[i] = new List<int>();
+        for (int i = 0; i < tris.Count; i += 3)
+        {
+            int pt = Mathf.Max(part[tris[i]], Mathf.Max(part[tris[i + 1]], part[tris[i + 2]]));
+            sub[pt].Add(tris[i]); sub[pt].Add(tris[i + 1]); sub[pt].Add(tris[i + 2]);
+        }
+        var m = new Mesh { name = "RiriBody" };
+        if (verts.Count > 65000) m.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
+        m.SetVertices(verts); m.normals = normals; m.boneWeights = weights;
+        m.subMeshCount = 4; for (int i = 0; i < 4; i++) m.SetTriangles(sub[i], i);
+        m.RecalculateBounds();
+
+        var go = new GameObject("Body");
+        go.transform.SetParent(model, false);
+        body = go.AddComponent<SkinnedMeshRenderer>();
+        var bind = new Matrix4x4[bones.Length];
+        for (int i = 0; i < bones.Length; i++) bind[i] = bones[i].worldToLocalMatrix * go.transform.localToWorldMatrix;   // bind pose = the A-pose
+        m.bindposes = bind;
+        body.sharedMesh = m; body.bones = bones; body.rootBone = hips; body.updateWhenOffscreen = true;
+        body.sharedMaterials = new[] { skinMat, skinMat, skinMat, skinMat };
+
+        // ---- 4. back to the normal standing pose (the Animator takes over from here) ----
+        foreach (var l in limbs) l.localRotation = Quaternion.identity;
+    }
+
+    // how much a point of the torso follows the chest bone (0 = only the hips, 1 = only the chest).
+    // Below the waist (y < 0.22) everything follows the hips, so the waist never splits.
+    static float TorsoUp(float y) { return Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.22f, 0.38f, y)); }
+
+    // tops (bodice, high neck, jacket) are skinned like the body: the bottom follows the hips, the top the chest,
+    // so the top and the skirt stay together at the belly when Riri twists or poses
+    void SkinTorso(Renderer r)
+    {
+        var go = r.gameObject; var mf = go.GetComponent<MeshFilter>();
+        var mesh = Instantiate(mf.sharedMesh); var mat = r.sharedMaterial;
+        var v = mesh.vertices; Vector3 off = go.transform.localPosition;
+        var bw = new BoneWeight[v.Length];
+        for (int i = 0; i < v.Length; i++)
+        {
+            v[i] += off;
+            float up = TorsoUp(v[i].y);
+            bw[i] = new BoneWeight { boneIndex0 = 0, weight0 = 1f - up, boneIndex1 = 1, weight1 = up };
+        }
+        mesh.vertices = v; mesh.boneWeights = bw;
+        mesh.bindposes = new[] { Matrix4x4.identity, Matrix4x4.identity };   // in the rest pose hips, chest and this part share the same frame
+        DestroyImmediate(r); DestroyImmediate(mf);
+        go.transform.SetParent(outfitRoot, false); go.transform.localPosition = Vector3.zero;
+        var smr = go.AddComponent<SkinnedMeshRenderer>();
+        smr.sharedMesh = mesh; smr.bones = new[] { hips, chest }; smr.rootBone = hips; smr.sharedMaterial = mat; smr.updateWhenOffscreen = true;
+    }
+
+    // keep the winding so the triangle faces outwards (same direction as the SDF gradient)
+    void AddTri(List<Vector3> v, List<int> t, int a, int b, int c)
+    {
+        Vector3 n = Vector3.Cross(v[b] - v[a], v[c] - v[a]);
+        if (n.sqrMagnitude < 1e-14f) return;
+        Vector3 ctr = (v[a] + v[b] + v[c]) / 3f, e = Vector3.one * 0.002f;
+        Vector3 g = new Vector3(BodySDF(ctr + new Vector3(e.x, 0, 0)) - BodySDF(ctr - new Vector3(e.x, 0, 0)),
+                                BodySDF(ctr + new Vector3(0, e.y, 0)) - BodySDF(ctr - new Vector3(0, e.y, 0)),
+                                BodySDF(ctr + new Vector3(0, 0, e.z)) - BodySDF(ctr - new Vector3(0, 0, e.z)));
+        if (Vector3.Dot(n, g) < 0) { t.Add(a); t.Add(c); t.Add(b); } else { t.Add(a); t.Add(b); t.Add(c); }
+    }
+
+    // bone weights: the closer a bone's shape is to the vertex, the more the vertex follows that bone
+    BoneWeight Weights(Vector3 p, out int part)
+    {
+        var w = new float[11];
+        float t;
+        // torso: hips (lower) and chest (upper), split softly at the waist
+        float dT = Mathf.Max(TorsoSDF(p - hipsRest), 0f) + 0.004f;
+        float up = TorsoUp(p.y - hipsRest.y);
+        w[0] += (1f - up) / Mathf.Pow(dT, 4f); w[1] += up / Mathf.Pow(dT, 4f);
+        part = 0; float bestArm = float.MaxValue;
+        for (int i = 0; i < segs.Length; i++)
+        {
+            float d = Mathf.Max(SegDist(p, segs[i], out t), 0f) + 0.004f;
+            w[segs[i].bone] += 1f / Mathf.Pow(d, 4f);
+            bool armBone = segs[i].bone >= 3 && segs[i].bone <= 6;
+            if (armBone && d < bestArm && d < dT)
+            {
+                bestArm = d;
+                bool upper = segs[i].bone == 3 || segs[i].bone == 5;
+                part = upper ? 1 : (segs[i].ra < 0.025f ? 3 : 2);   // the hand segment is the thin one
+            }
+        }
+        // keep the 4 biggest weights
+        var idx = new List<int> { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 };
+        idx.Sort((a, b) => w[b].CompareTo(w[a]));
+        float sum = w[idx[0]] + w[idx[1]] + w[idx[2]] + w[idx[3]];
+        return new BoneWeight
+        {
+            boneIndex0 = idx[0], weight0 = w[idx[0]] / sum, boneIndex1 = idx[1], weight1 = w[idx[1]] / sum,
+            boneIndex2 = idx[2], weight2 = w[idx[2]] / sum, boneIndex3 = idx[3], weight3 = w[idx[3]] / sum
+        };
     }
 
     // high heel: pointed foot (doll feet), sole and a thin heel
@@ -234,8 +491,7 @@ public class RiriDoll : MonoBehaviour
     {
         var f = Pivot("Foot", knee, new Vector3(0, -0.42f, 0));
         var shoeMat = Mat(Color.white, 0.7f);
-        var r = Part("Shoe", f, sphereLow, shoeMat, new Vector3(0, -0.025f, 0.05f), new Vector3(0.03f, 0.026f, 0.085f), new Vector3(30f, 0, 0));
-        Part("Ankle", f, sphereLow, skinMat, new Vector3(0, 0.01f, 0), Vector3.one * 0.022f);
+        var r = Part("Shoe", f, sphereMid, shoeMat, new Vector3(0, -0.025f, 0.05f), new Vector3(0.03f, 0.026f, 0.085f), new Vector3(30f, 0, 0));
         Part("Heel", f, Lathe(new[] { new Vector2(0, 0), new Vector2(0.012f, 0), new Vector2(0.007f, -0.07f), new Vector2(0, -0.072f) }, 10), shoeMat,
              new Vector3(0, -0.01f, -0.025f), Vector3.one);
         return r;
@@ -297,15 +553,15 @@ public class RiriDoll : MonoBehaviour
     {
         current = o;
         for (int i = outfitRoot.childCount - 1; i >= 0; i--) Destroy(outfitRoot.GetChild(i).gameObject);
+        for (int i = outfitTop.childCount - 1; i >= 0; i--) Destroy(outfitTop.GetChild(i).gameObject);
         foreach (Transform tr in new[] { chest, head }) for (int i = tr.childCount - 1; i >= 0; i--) if (tr.GetChild(i).name.StartsWith("Acc_")) Destroy(tr.GetChild(i).gameObject);
         foreach (var e in new[] { elL, elR }) for (int i = e.childCount - 1; i >= 0; i--) if (e.GetChild(i).name.StartsWith("Acc_")) Destroy(e.GetChild(i).gameObject);
         var top = Mat(o.top, 0.5f); var sk = Mat(o.skirt, o.tutuLayers > 0 ? 0.2f : 0.55f);
-        torsoLow.sharedMaterial = top;
         // bodice over the chest; strapless unless highNeck
         var bodice = new[] { new Vector2(0.098f, 0.2f), new Vector2(0.106f, 0.26f), new Vector2(0.124f, 0.32f), new Vector2(0.126f, 0.37f), new Vector2(0.123f, 0.39f), new Vector2(0.0f, 0.391f) };
-        Part("Bodice", outfitRoot, Lathe(bodice, 28, 1f, 0.7f), top, Vector3.zero, Vector3.one);
+        SkinTorso(Part("Bodice", outfitTop, Lathe(bodice, 36, 1.14f, 0.7f), top, Vector3.zero, Vector3.one));
         if (o.highNeck)
-            Part("HighNeck", outfitRoot, Lathe(new[] { new Vector2(0.131f, 0.37f), new Vector2(0.133f, 0.44f), new Vector2(0.104f, 0.483f), new Vector2(0.046f, 0.5f), new Vector2(0, 0.505f) }, 28, 1.26f, 0.7f), top, Vector3.zero, Vector3.one);
+            SkinTorso(Part("HighNeck", outfitTop, Lathe(new[] { new Vector2(0.131f, 0.37f), new Vector2(0.133f, 0.44f), new Vector2(0.104f, 0.483f), new Vector2(0.046f, 0.5f), new Vector2(0, 0.505f) }, 28, 1.26f, 0.7f), top, Vector3.zero, Vector3.one));
         // skirt from the waist down
         float wY = 0.2f, L = o.skirtLen;
         if (o.tutuLayers > 0)
@@ -336,14 +592,13 @@ public class RiriDoll : MonoBehaviour
         Part("Belt", outfitRoot, Lathe(new[] { new Vector2(0.108f, wY - 0.015f), new Vector2(0.11f, wY + 0.02f) }, 28, 1f, 0.72f), Mat(o.accent, 0.8f, 0.6f), Vector3.zero, Vector3.one);
         // arms: skin, long gloves or a jacket
         var arm = o.sleeves == 0 ? skinMat : Mat(o.sleeveCol, 0.5f);
-        upperArmL.sharedMaterial = upperArmR.sharedMaterial = o.sleeves == 2 ? arm : skinMat;
-        foreArmL.sharedMaterial = foreArmR.sharedMaterial = o.sleeves == 0 ? skinMat : arm;
-        handL.sharedMaterial = handR.sharedMaterial = o.sleeves == 1 ? arm : skinMat;
-        elbowL.sharedMaterial = elbowR.sharedMaterial = o.sleeves == 2 ? arm : skinMat;
+        // body submeshes: 0 skin (torso, neck, legs), 1 upper arms, 2 forearms, 3 hands
+        Material upperM = o.sleeves == 2 ? arm : skinMat, lowerM = o.sleeves == 0 ? skinMat : arm, handM = o.sleeves == 1 ? arm : skinMat;   // jacket / long gloves
+        body.sharedMaterials = new[] { skinMat, upperM, lowerM, handM };
         if (o.sleeves == 2)   // jacket body: open blazer over the top
         {
-            Part("Jacket", outfitRoot, Lathe(new[] { new Vector2(0.14f, 0.05f), new Vector2(0.118f, 0.2f), new Vector2(0.14f, 0.33f), new Vector2(0.142f, 0.44f), new Vector2(0.11f, 0.48f), new Vector2(0.05f, 0.5f) }, 28, 1.22f, 0.78f), arm, new Vector3(0, 0, -0.01f), Vector3.one);
-            foreach (float s in new[] { -1f, 1f }) Part("Acc_Lapel", outfitRoot, sphereLow, arm, new Vector3(s * 0.045f, 0.36f, 0.095f), new Vector3(0.03f, 0.09f, 0.012f), new Vector3(0, 0, s * 18f));
+            SkinTorso(Part("Jacket", outfitTop, Lathe(new[] { new Vector2(0.14f, 0.05f), new Vector2(0.118f, 0.2f), new Vector2(0.14f, 0.33f), new Vector2(0.142f, 0.44f), new Vector2(0.11f, 0.48f), new Vector2(0.05f, 0.5f) }, 28, 1.22f, 0.78f), arm, new Vector3(0, 0, -0.01f), Vector3.one));
+            foreach (float s in new[] { -1f, 1f }) Part("Acc_Lapel", outfitTop, sphereLow, arm, new Vector3(s * 0.045f, 0.36f, 0.095f), new Vector3(0.03f, 0.09f, 0.012f), new Vector3(0, 0, s * 18f));
         }
         var shoe = Mat(o.shoes, 0.8f);
         foreach (var r in new[] { shoeL, shoeR }) foreach (var rr in r.transform.parent.GetComponentsInChildren<Renderer>()) if (rr.name != "Ankle") rr.sharedMaterial = shoe;
@@ -401,6 +656,16 @@ public class RiriDoll : MonoBehaviour
     {
         if (hips == null) return;
         float dt = Time.deltaTime; idleT += dt;
+        if (UseAnimator)
+        {
+            // FashionGame and RiriController only set these flags; the Animator state machine picks the clip
+            anim.SetFloat("Speed", Mathf.Clamp(speed, 0f, 2f), 0.1f, dt);   // damped, so the blend tree changes smoothly
+            anim.SetBool("Catwalk", catwalk);
+            anim.SetBool("Cheer", cheer);
+            anim.SetBool("Sad", sad);
+            anim.SetBool("Pose", pose && !cheer && !sad);
+            return;
+        }
         float s = Mathf.Clamp(speed, 0f, 2f);
         if (s > 0.05f) phase += dt * (catwalk ? 5.5f : 6.5f + s * 2.5f);
         float amp = Mathf.Clamp01(s);

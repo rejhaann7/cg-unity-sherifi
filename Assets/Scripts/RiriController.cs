@@ -1,6 +1,7 @@
 // Riri's Dream House - you play as Riri (third person).
 // W A S D = walk (relative to the camera), Shift = run, mouse = turn the camera, scroll = zoom,
 // C = look at Riri from the front, V = switch between third person and first person, Esc = free the mouse, left click = lock it again.
+// 1-6 = doll moves (dance, wave, kiss, twirl, photo pose, sit).
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -51,8 +52,14 @@ public class RiriController : MonoBehaviour
         {
             if (kb.escapeKey.wasPressedThisFrame) LockCursor(false);
             if (mouse != null && mouse.leftButton.wasPressedThisFrame && GUIUtility.hotControl == 0) LockCursor(true);
-            if (kb.cKey.wasPressedThisFrame) { yaw = transform.eulerAngles.y + 180f; pitch = 4f; dist = 1.5f; }   // look at Riri from the front
+            if (kb.cKey.wasPressedThisFrame) { yaw = transform.eulerAngles.y + 180f; pitch = 6f; dist = 2.6f; }   // look at Riri from the front
             if (kb.vKey.wasPressedThisFrame) { firstPerson = !firstPerson; if (doll != null) doll.SetVisible(!firstPerson); }
+            // doll moves: 1 dance, 2 wave, 3 blow a kiss, 4 twirl, 5 photo pose, 6 sit
+            if (doll != null)
+            {
+                Key[] keys = { Key.Digit1, Key.Digit2, Key.Digit3, Key.Digit4, Key.Digit5, Key.Digit6 };
+                for (int i = 0; i < keys.Length; i++) if (kb[keys[i]].wasPressedThisFrame) doll.PlayMove(i);
+            }
             if (mouse != null && Cursor.lockState == CursorLockMode.Locked && Time.time >= ignoreMouseUntil)
             {
                 Vector2 d = mouse.delta.ReadValue() * mouseSensitivity;
