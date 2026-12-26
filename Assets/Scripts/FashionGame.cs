@@ -6,6 +6,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.SceneManagement;
 
 public class FashionGame : MonoBehaviour
 {
@@ -13,6 +14,11 @@ public class FashionGame : MonoBehaviour
     public RiriDoll doll;
     public Texture2D winCover, loseCover;
     public Texture2D[] winCovers, loseCovers;   // one cover per outfit (same picture, the dress in the outfit colours)
+
+    public static FashionGame Instance;           // so triggers and the click picker can talk to the game
+    public Camera PlayerCam { get { return player != null && player.cam != null ? player.cam.GetComponent<Camera>() : null; } }
+    public bool CanPick { get { return state == State.Explore || state == State.ToCloset || state == State.ToRunway; } }
+    public void ShowToast(string s) { Toast(s); }
 
     enum State { Menu, Themes, Explore, ThemeCard, ToCloset, Choosing, Transform, ToRunway, Runway, Reaction, Cover }
     State state = State.Menu;
@@ -42,6 +48,11 @@ public class FashionGame : MonoBehaviour
     Vector3 RunwayEnd { get { return REnd[theme]; } }
     Vector3 ShowCam { get { return RCam[theme]; } }
     static readonly Vector3 MenuCamPos = new Vector3(16f, 6.5f, -34.5f), MenuCamLook = new Vector3(16f, 5.0f, 0f);
+    // camera rail for the start menu: a cubic Bezier curve (4 control points) that sweeps in front of the house
+    static readonly Vector3[] MenuRail = { new Vector3(-8f, 4f, -30f), new Vector3(2f, 16f, -46f), new Vector3(30f, 16f, -46f), new Vector3(40f, 4f, -30f) };
+    bool mapView, showHelp;                 // P = top-down orthographic map view, "How to play" panel in the menu
+    ParticleSystem fxSparkles, fxConfetti;  // particle systems made by the builder (DreamHouseRequirements.cs)
+    AudioClip pop;
     // elevator (Explore mode): three stops - ground floor (lobby), first floor (stair landing) and the rooftop
     // two elevators. Main elevator (group 0): 0 lobby, 1 first floor (lobby balcony), 2 rooftop.
     // Closet elevator (group 1): 3 closet first floor, 4 closet ground floor - it only goes between the two closets.
@@ -64,7 +75,7 @@ public class FashionGame : MonoBehaviour
     }
     static bool InCloset(Vector3 p) { return p.y < 8f && p.x > 23.3f && p.x < 37.8f && p.z > 15.3f && p.z < 23.8f; }
 
-    GameObject chairs, marker, skyline, laStage, roofExplore; readonly GameObject[] audiences = new GameObject[3];
+    GameObject chairs, marker, skyline, laStage, roofExplore, hotTub; readonly List<GameObject> hideInLA = new List<GameObject>(); readonly GameObject[] audiences = new GameObject[3];
     readonly List<Transform> guests = new List<Transform>(); readonly List<Vector3> guestPos = new List<Vector3>();
     Light sun; Color sunCol; float sunInt, ambInt; Quaternion sunRot; Material skyOrig; CameraClearFlags camClear; Color camBg;
     AudioSource music; AudioClip[] tunes; float fade;
@@ -73,6 +84,8 @@ public class FashionGame : MonoBehaviour
     readonly List<Particle> parts = new List<Particle>();
     class Particle { public Transform tr; public Vector3 vel; public float life, spin; public bool orbit; public float ang, rad, h; }
     Material[] confettiMats;
+
+    void Awake() { Instance = this; }
 
     void Start()
     {
@@ -85,6 +98,10 @@ public class FashionGame : MonoBehaviour
             var sk = FindDeep(house.transform, "NYSkyline"); if (sk != null) skyline = sk.gameObject;
             var la = FindDeep(house.transform, "LAShowStage"); if (la != null) laStage = la.gameObject;
             var re = FindDeep(house.transform, "RooftopDecorExplore"); if (re != null) roofExplore = re.gameObject;
+            var ht = FindDeep(house.transform, "HotTub"); if (ht != null) hotTub = ht.gameObject;
+            foreach (var tr in house.GetComponentsInChildren<Transform>(true)) if (tr.name == "HideInLAShow") hideInLA.Add(tr.gameObject);
+            var fs = FindDeep(house.transform, "FX_Sparkles"); if (fs != null) fxSparkles = fs.GetComponent<ParticleSystem>();
+            var fc = FindDeep(house.transform, "FX_Confetti"); if (fc != null) fxConfetti = fc.GetComponent<ParticleSystem>();
         }
         chairs = audiences[1];
         var lg = GameObject.Find("Directional Light"); if (lg != null) sun = lg.GetComponent<Light>();
@@ -94,7 +111,7 @@ public class FashionGame : MonoBehaviour
         music = gameObject.AddComponent<AudioSource>(); music.loop = true; music.volume = 0.35f;
         tunes = new[] { MusicLA(), MusicJazz(), MusicNY() };
         audioSrc = gameObject.AddComponent<AudioSource>();
-        clap = MakeApplause(); boo = MakeBoo(); chime = MakeChime();
+        clap = MakeApplause(); boo = MakeBoo(); chime = MakeChime(); pop = MakePop();
         confettiMats = new[] { RiriDoll.Mat(new Color(1f, 0.3f, 0.65f), 0.6f), RiriDoll.Mat(new Color(1f, 0.85f, 0.3f), 0.8f, 0.7f),
             RiriDoll.Mat(new Color(0.75f, 0.6f, 1f), 0.6f), RiriDoll.Mat(Color.white, 0.6f), RiriDoll.Mat(new Color(0.5f, 0.85f, 1f), 0.6f) };
         GoMenu();
@@ -105,6 +122,7 @@ public class FashionGame : MonoBehaviour
     void GoMenu()
     {
         SetState(State.Menu);
+        SetMapView(false);
         ShowAudience(false);
         doll.SetSad(false);
         player.controlEnabled = false; player.cameraOverride = true; player.autoWalk = false;
@@ -146,6 +164,8 @@ public class FashionGame : MonoBehaviour
         }
         if (skyline != null) skyline.SetActive(on && theme == 2);
         if (laStage != null) laStage.SetActive(on && theme == 0);
+        if (hotTub != null) hotTub.SetActive(!(on && theme == 0));        // the hot tub gazebo stands where the LA catwalk goes
+        foreach (var h in hideInLA) h.SetActive(!(on && theme == 0));     // tables, chairs and loungers next to the catwalk
         if (roofExplore != null) roofExplore.SetActive(!(on && theme == 2));   // loungers and tables make room for the NY show chairs   // the catwalk by the pool is only there for the LA show
         Mood(on ? theme : -1);
         if (on) { music.clip = tunes[theme]; music.Play(); } else if (music != null) music.Stop();
@@ -161,6 +181,7 @@ public class FashionGame : MonoBehaviour
         {
             sun.color = new Color(1f, 0.6f, 0.4f); sun.intensity = sunInt * 0.9f; sun.transform.rotation = Quaternion.Euler(12f, -40f, 0f);
             if (skyOrig != null && skyOrig.HasProperty("_SkyTint")) { var sky = new Material(skyOrig); sky.SetColor("_SkyTint", new Color(1f, 0.45f, 0.4f)); sky.SetFloat("_Exposure", 1.1f); RenderSettings.skybox = sky; }
+            else if (skyOrig != null && skyOrig.HasProperty("_Tint")) { var sky = new Material(skyOrig); sky.SetColor("_Tint", new Color(0.62f, 0.4f, 0.36f)); RenderSettings.skybox = sky; }   // panoramic sky: sunset tint
         }
         if (m == 2)
         {
@@ -183,15 +204,17 @@ public class FashionGame : MonoBehaviour
             case State.Themes:
                 if (player.cam != null)
                 {
-                    float a = Mathf.Sin(Time.time * 0.15f) * 4f;
-                    player.cam.position = MenuCamPos + new Vector3(a, 0, 0);
+                    // slide back and forth along the Bezier rail; SmoothStep = ease in / ease out at the ends
+                    float u = Mathf.SmoothStep(0f, 1f, Mathf.PingPong(Time.time * 0.05f, 1f));
+                    player.cam.position = BezierCurve.Evaluate(MenuRail, u);
                     player.cam.rotation = Quaternion.LookRotation(MenuCamLook - player.cam.position);
                 }
                 break;
             case State.Explore:
                 if (kb != null && kb.mKey.wasPressedThisFrame) GoMenu();
-                bool inC = InCloset(player.transform.position);
-                if (inC && !inClosetBefore) Toast("Press O to open the wardrobe");
+                if (kb != null && kb.pKey.wasPressedThisFrame) SetMapView(!mapView);
+                if (mapView) UpdateMapView();
+                bool inC = InCloset(player.transform.position);   // the "Press O" message comes from the RoomTrigger in the closet
                 inClosetBefore = inC;
                 if (inC && kb != null && kb.oKey.wasPressedThisFrame) { exploreWardrobe = true; OpenWardrobe(); }
                 if (fade <= 0f && liftReady && liftHere < 0)
@@ -364,6 +387,7 @@ public class FashionGame : MonoBehaviour
     }
     void Sparkles()
     {
+        if (fxSparkles != null) { fxSparkles.transform.position = player.transform.position + Vector3.up * 0.9f; fxSparkles.Play(); }
         var gold = RiriDoll.Mat(new Color(1f, 0.85f, 0.4f), 0.9f, 0.8f); gold.EnableKeyword("_EMISSION"); gold.SetColor("_EmissionColor", new Color(1f, 0.8f, 0.4f) * 3f);
         var pink = RiriDoll.Mat(new Color(1f, 0.5f, 0.85f), 0.9f); pink.EnableKeyword("_EMISSION"); pink.SetColor("_EmissionColor", new Color(1f, 0.4f, 0.8f) * 3f);
         for (int i = 0; i < 90; i++)
@@ -375,6 +399,8 @@ public class FashionGame : MonoBehaviour
     void Confetti()
     {
         Vector3 c = player.transform.position;
+        if (fxConfetti != null) { fxConfetti.transform.position = c + Vector3.up * 5f; fxConfetti.Play(); }
+        GiftRain(c);
         for (int i = 0; i < 220; i++)
         {
             var b = Bit(confettiMats[i % confettiMats.Length], 0.07f, true);
@@ -405,7 +431,52 @@ public class FashionGame : MonoBehaviour
         }
     }
 
+    // ================= physics: gift boxes with Rigidbodies fall around Riri when she wins =================
+    void GiftRain(Vector3 c)
+    {
+        Color[] cols = { new Color(1f, 0.45f, 0.75f), new Color(1f, 0.85f, 0.35f), new Color(0.75f, 0.6f, 1f), Color.white };
+        for (int i = 0; i < 16; i++)
+        {
+            var box = GameObject.CreatePrimitive(PrimitiveType.Cube);   // comes with a BoxCollider
+            box.name = "GiftBox";
+            box.GetComponent<MeshRenderer>().sharedMaterial = RiriDoll.Mat(cols[i % cols.Length], 0.5f);
+            float ang = i * 137.5f * Mathf.Deg2Rad, r = 1.4f + (i % 4) * 0.5f;   // spread them in a spiral around Riri
+            box.transform.position = c + new Vector3(Mathf.Cos(ang) * r, 3.5f + i * 0.25f, Mathf.Sin(ang) * r);
+            box.transform.rotation = Random.rotation;
+            box.transform.localScale = Vector3.one * Random.Range(0.18f, 0.3f);
+            var rb = box.AddComponent<Rigidbody>();
+            rb.mass = 0.4f; rb.useGravity = true;                              // gravity pulls it down
+            rb.AddTorque(Random.insideUnitSphere * 0.3f, ForceMode.Impulse);   // a force that makes it tumble
+            var g = box.AddComponent<GiftBox>(); g.pop = pop;                  // GiftBox.OnCollisionEnter plays the pop
+        }
+    }
+
+    // ================= camera: P switches to a top-down orthographic map view =================
+    void SetMapView(bool on)
+    {
+        mapView = on;
+        var c = PlayerCam; if (c == null) return;
+        c.orthographic = on;                    // orthographic = no perspective, parallel lines stay parallel (like a floor plan)
+        c.orthographicSize = 9f;                // half of the visible height, in metres
+        player.cameraOverride = on;
+        if (state == State.Explore) Toast(on ? "Map view (orthographic camera). Press P again to go back." : "Back to the normal (perspective) camera.");
+    }
+    void UpdateMapView()
+    {
+        // stay just under the ceiling of the floor Riri is on, looking straight down: the ceiling is behind the camera
+        Vector3 p = player.transform.position;
+        float ceiling = p.y < FloorYGame - 0.5f ? FloorYGame - 0.6f : p.y < 8.9f ? 8.4f : p.y + 6f;
+        player.cam.position = new Vector3(p.x, ceiling, p.z);
+        player.cam.rotation = Quaternion.Euler(90f, 0f, 0f);
+    }
+
     // ================= sounds made in code (no audio files needed) =================
+    static AudioClip MakePop()
+    {
+        int n = SR / 8; var d = new float[n];
+        for (int i = 0; i < n; i++) { float tt = i / (float)SR; d[i] = Mathf.Sin(2f * Mathf.PI * (900f - 4000f * tt) * tt) * Mathf.Exp(-tt * 40f) * 0.6f; }
+        var c = AudioClip.Create("Pop", n, 1, SR, false); c.SetData(d, 0); return c;
+    }
     const int SR = 44100;
     static AudioClip MakeApplause()
     {
@@ -569,8 +640,23 @@ public class FashionGame : MonoBehaviour
             case State.Menu:
                 Shadowed(R(-700, -380, 1400, 140), "Riri's Dream House", title);
                 Shadowed(R(-700, -250, 1400, 60), "a fashion show game", big);
-                if (GUI.Button(R(-230, -80, 460, 100), "Fashion Show", btn)) SetState(State.Themes);
-                if (GUI.Button(R(-230, 50, 460, 100), "Explore the House", btn)) StartExplore();
+                if (showHelp)
+                {
+                    GUI.Box(R(-560, -200, 1120, 560), "", card);
+                    GUI.Label(R(-530, -185, 1060, 70), "How to play", new GUIStyle(txt) { fontStyle = FontStyle.Bold, fontSize = (int)(44 * S) });
+                    GUI.Label(R(-530, -110, 1060, 360),
+                        "Fashion Show: pick a show, find the closet upstairs, pick the outfit that fits the theme and walk the runway. The wrong look gets booed!\n\n" +
+                        "WASD walk   Shift run   Mouse look   Scroll zoom   C front view   V first person   P map view\n" +
+                        "1 dance   2 wave   3 blow a kiss   4 twirl   5 photo pose   6 sit\n" +
+                        "Left click: pick objects (perfume, vases, trophies...)   O wardrobe (in the closet)   M menu   Esc free the mouse", txt);
+                    if (GUI.Button(R(-150, 270, 300, 70), "Back", btn)) showHelp = false;
+                    break;
+                }
+                if (GUI.Button(R(-230, -110, 460, 90), "Fashion Show", btn)) SetState(State.Themes);
+                if (GUI.Button(R(-230, -5, 460, 90), "Explore the House", btn)) StartExplore();
+                if (GUI.Button(R(-230, 100, 460, 80), "How to Play", btn)) showHelp = true;
+                if (GUI.Button(R(-230, 195, 220, 75), "Restart", btn)) SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
+                if (GUI.Button(R(10, 195, 220, 75), "Quit", btn)) Quit();
                 break;
             case State.Themes:
                 Shadowed(R(-700, -400, 1400, 110), "Pick the show", title);
@@ -636,7 +722,7 @@ public class FashionGame : MonoBehaviour
             GUI.Label(new Rect(20 * S, 0, Screen.width, 60 * S), (state == State.Explore ? "" : ThemeNames[theme] + ":  ") + goal, small);
             GUI.DrawTexture(new Rect(0, Screen.height - 46 * S, Screen.width, 46 * S), darkTex);
             GUI.Label(new Rect(20 * S, Screen.height - 46 * S, Screen.width, 46 * S),
-                "WASD walk   Shift run   Mouse camera   Scroll zoom   C see Riri   V first person   " + (state == State.Explore ? "O wardrobe (in the closet)   " : "") + "M menu   Esc mouse", small);
+                "WASD walk   Shift run   Mouse camera   C see Riri   V first person   1-6 moves   Click pick   " + (state == State.Explore ? "P map   O wardrobe (in the closet)   " : "") + "M menu   Esc mouse", small);
         }
         if (toastT > 0 && toast != null)
         {
@@ -663,5 +749,17 @@ public class FashionGame : MonoBehaviour
         if (fade > 0f) { var c0 = GUI.color; GUI.color = new Color(0, 0, 0, Mathf.Clamp01(fade * 1.5f)); GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), Texture2D.whiteTexture); GUI.color = c0; }
         if (state == State.Reaction && t > 1.2f)
             Shadowed(R(-700, -420, 1400, 140), won ? "They LOVE it!" : "BOOOO!", title);
+        // a small dot in the middle of the screen = where the click ray goes when the mouse is locked
+        if (CanPick && Cursor.lockState == CursorLockMode.Locked && !mapView)
+            GUI.DrawTexture(new Rect(Screen.width / 2f - 3, Screen.height / 2f - 3, 6, 6), Texture2D.whiteTexture);
+    }
+
+    static void Quit()
+    {
+#if UNITY_EDITOR
+        UnityEditor.EditorApplication.isPlaying = false;
+#else
+        Application.Quit();
+#endif
     }
 }
